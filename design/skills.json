@@ -5,8 +5,6 @@
     "kompass-units",
     "kompass-run",
     "kompass-build",
-    "kompass-find",
-    "kompass-improve",
     "modern-web-guidance",
     "deep-research"
   ],
@@ -40,11 +38,6 @@
       "step": "Next sequence",
       "skill": "kompass-run",
       "what": "Starts from the hand-over and your recorded walkthrough."
-    },
-    {
-      "step": "Harness review",
-      "skill": "kompass-improve",
-      "what": "After each sequence or weekly: what kept going wrong, lessons with evidence, and proposed changes to the skills."
     }
   ],
   "skills": {
@@ -156,48 +149,6 @@
         "Every sequence hand-over carries a quality report and an independent audit, so the operator can judge the code without reading it. Darren, 15 Nov 2026: \"yes I agree we need to be able to audit the code at the end of each sequence\"."
       ]
     },
-    "kompass-find": {
-      "plain": "Finds what was done, when and why, when something breaks later.",
-      "when": "Before writing a defect unit; whenever an agent needs project history.",
-      "reads": [
-        "Unit and sequence hand-overs",
-        "Decision records and the module map",
-        "Git history (commits start with the unit id) and pull requests"
-      ],
-      "produces": [
-        "The unit or units involved, with the hand-over or decision lines that explain them"
-      ],
-      "stops": [
-        "Never"
-      ],
-      "questions": [
-        "Is plain text search enough, or do we want an index like LiteBench's search?"
-      ]
-    },
-    "kompass-improve": {
-      "plain": "Reviews how the runs went and proposes changes to the Kompass skills themselves, each backed by evidence, so the same problem doesn't keep costing time.",
-      "when": "After a sequence is handed over, weekly while runs are going, or \"run the harness review\".",
-      "reads": [
-        "The run log: starts, ends, retries, skips",
-        "Unit logs, hand-overs, park notes and review records",
-        "Pull request timelines (ready to merged) and CI failures",
-        "Earlier lessons, to check whether their fixes held"
-      ],
-      "produces": [
-        "Lessons with their evidence, appended to docs/lessons.md in kompass-skills",
-        "A kompass-skills pull request for each change the evidence supports, test first where code is involved",
-        "Patterns to watch where the evidence is thin",
-        "A plain-English summary for you"
-      ],
-      "stops": [
-        "Never merges its own pull requests: you or your desktop session accept them",
-        "Never changes a project's code or records, and never spends real-model money"
-      ],
-      "questions": [
-        "Is two occurrences the right bar for a lesson, or should a costly one-off count?",
-        "Should the replay check be required for every change to kompass-build, or stay optional?"
-      ]
-    },
     "modern-web-guidance": {
       "plain": "Searches and retrieves standardized modern web platform best practices (HTML, CSS, client-side JS, accessibility, forms, performance, and fallbacks) before writing UI or client code.",
       "when": "Before implementing or updating HTML, CSS, forms, overlays, dark mode, animations, typography, accessibility, or client-side JS.",
@@ -226,33 +177,16 @@
     }
   },
   "agents": {
-    "kompass-builder": {
-      "plain": "Writes the code for one bounded piece of a unit, test first, inside its owned files.",
-      "questions": [
-        "Should a builder pushed to high effort stay on Sonnet, or should a second failure at high effort move the piece to Opus?"
-      ],
-      "why": "Coding from a precise brief: Sonnet writes good code quickly and costs far less, so it does the bulk of the typing."
-    },
     "kompass-reviewer": {
       "plain": "Checks a unit's changes independently and approves or asks for changes, on correctness, privacy, evidence and ownership.",
       "questions": [
         "Which other kinds of unit, beyond privacy, figures and access, should always get a high-effort review?"
       ],
-      "why": "Adversarial checking: a second Opus, in a fresh context, with no stake in the code it reviews."
-    },
-    "kompass-searcher": {
-      "plain": "Answers one bounded search or research question across the code, the Kompass records, git history or the web, and returns pointers with short excerpts.",
-      "why": "Searching and reading at volume: Haiku is fast and cheap, so wide sweeps cost little and keep the coordinator's context clean.",
-      "questions": [
-        "Should it also do outside research (other products, library documentation), or should that stay with Opus?"
-      ]
+      "why": "Adversarial checking in a fresh context with no stake in the code it reviews."
     },
     "kompass-auditor": {
       "plain": "Audits the code a whole sequence changed, cold, and scores its structure, duplication, tests, clarity and ease of change in plain English, with a stranger test and at most five concerns.",
-      "why": "Judgement over a whole sequence: a third Opus, in a fresh context, with no part in building or reviewing the units, so it sees what the reviewer may have got used to.",
-      "questions": [
-        "Should a human developer also review a sample of the code at the end of each phase?"
-      ]
+      "why": "Judgement over a whole sequence in a fresh context with no part in building or reviewing the units."
     }
   },
   "safety": [
