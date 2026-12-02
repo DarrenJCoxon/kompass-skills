@@ -91,10 +91,16 @@ async function poll() {
     if (ok) gh(p.root, ['pr', 'merge', String(n), '--auto', '--merge', '--delete-branch']);
     log(ok ? `#${n}: Pictures updated snapshots; marked ready again and armed auto-merge so CI runs` : `#${n} could not be marked ready after Pictures`);
   }
-  // Transient CI timeout/network flake: retry failed jobs once per (PR, SHA) before giving up and bouncing to draft.
+  // Transient CI timeout/network flake: prefer `pr update-branch` so a fresh run starts on current main
+  // (avoiding GitHub Actions' zombie-queued rerun bug when base has moved), falling back to `run rerun --failed`.
   for (const f of todo.retryFlake) {
+    const updated = gh(p.root, ['pr', 'update-branch', String(f.n)]) !== null;
+    if (updated) {
+      log(`#${f.n}: transient CI flake on run ${f.run}; updated branch with main for a fresh CI run`);
+      continue;
+    }
     const ok = gh(p.root, ['run', 'rerun', String(f.run), '--failed']) !== null;
-    log(ok ? `#${f.n}: transient CI flake on run ${f.run}; re-running failed jobs automatically` : `#${f.n}: failed to rerun flaky run ${f.run}`);
+    log(ok ? `#${f.n}: transient CI flake on run ${f.run}; re-running failed jobs automatically` : `#${f.n}: failed to recover flaky run ${f.run}`);
   }
   for (const n of todo.update) {
     const it = items.find((i) => i.n === n);
