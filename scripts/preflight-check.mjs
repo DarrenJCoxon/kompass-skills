@@ -30,7 +30,7 @@ if (existsSync(pkgPath)) {
   const scripts = pkg.scripts ?? {};
   const pm = existsSync(join(cwd, 'pnpm-lock.yaml')) ? 'pnpm' : 'npm';
   const pmArgs = (s) => (pm === 'pnpm' ? ['run', s] : ['run', s]);
-  for (const name of ['typecheck', 'lint']) {
+  for (const name of ['typecheck', 'lint', 'deadcode']) {
     if (scripts[name]) {
       if (!run(`${pm} ${name}`, pm, pmArgs(name))) failed = true;
     }
