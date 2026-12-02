@@ -2,17 +2,19 @@
 # usage (inside the container): entrypoint.sh OWNER/REPO [run.mjs options, e.g. --hours 8 --parallel 2]
 #                           or: entrypoint.sh --lander OWNER/REPO
 #                           or: entrypoint.sh --triage OWNER/REPO [--poll 180] [--daily-cap 3]
+#                           or: entrypoint.sh --fixer OWNER/REPO [--poll 180] [--max-attempts 2]
 # Clones or updates the repository under /work, then runs the current sequence with scripts/run.mjs. With
-# --lander it runs scripts/lander.mjs in /work/.lander; with --triage it runs scripts/triage.mjs in /work/.triage,
-# so its fetches never race the run's git work in /work/<repo>.
+# --lander it runs scripts/lander.mjs in /work/.lander; with --triage it runs scripts/triage.mjs in /work/.triage;
+# with --fixer it runs scripts/pr-fixer.mjs in /work/.fixer, so its fetches never race the run's git work.
 set -euo pipefail
 
-lander=""; triage=""
+lander=""; triage=""; fixer=""
 case "${1:-}" in
   --lander) lander=1; shift ;;
   --triage) triage=1; shift ;;
+  --fixer)  fixer=1; shift ;;
 esac
-repo="${1:?usage: entrypoint.sh [--lander|--triage] OWNER/REPO [options]}"; shift
+repo="${1:?usage: entrypoint.sh [--lander|--triage|--fixer] OWNER/REPO [options]}"; shift
 : "${GH_TOKEN:?GH_TOKEN is not set in runner/.env}"
 if [ -z "$lander" ]; then
   if [ "${KOMPASS_ENGINE:-claude}" = "agy" ]; then
@@ -34,6 +36,7 @@ git config --global user.email "${GIT_AUTHOR_EMAIL:-kompass-runner@users.noreply
 dir="/work/${repo##*/}"
 [ -n "$lander" ] && { dir="/work/.lander/${repo##*/}"; mkdir -p /work/.lander; }
 [ -n "$triage" ] && { dir="/work/.triage/${repo##*/}"; mkdir -p /work/.triage; }
+[ -n "$fixer" ]  && { dir="/work/.fixer/${repo##*/}";  mkdir -p /work/.fixer; }
 if [ -d "$dir/.git" ]; then
   git -C "$dir" fetch --quiet origin
   git -C "$dir" checkout --quiet main
@@ -47,4 +50,5 @@ cd "$dir"
 eval "$(fnm env)"
 fnm use --install-if-missing >/dev/null
 [ -n "$triage" ] && exec node /opt/kompass/scripts/triage.mjs "$repo" "$@"
+[ -n "$fixer" ]  && exec node /opt/kompass/scripts/pr-fixer.mjs "$repo" "$@"
 exec node /opt/kompass/scripts/run.mjs "$dir/docs/kompass" "$@"

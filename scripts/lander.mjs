@@ -91,6 +91,11 @@ async function poll() {
     if (ok) gh(p.root, ['pr', 'merge', String(n), '--auto', '--merge', '--delete-branch']);
     log(ok ? `#${n}: Pictures updated snapshots; marked ready again and armed auto-merge so CI runs` : `#${n} could not be marked ready after Pictures`);
   }
+  // Transient CI timeout/network flake: retry failed jobs once per (PR, SHA) before giving up and bouncing to draft.
+  for (const f of todo.retryFlake) {
+    const ok = gh(p.root, ['run', 'rerun', String(f.run), '--failed']) !== null;
+    log(ok ? `#${f.n}: transient CI flake on run ${f.run}; re-running failed jobs automatically` : `#${f.n}: failed to rerun flaky run ${f.run}`);
+  }
   for (const n of todo.update) {
     const it = items.find((i) => i.n === n);
     if (gh(p.root, ['pr', 'update-branch', String(n)]) !== null) { log(`#${n}: the unit it waited for has landed; brought up to date with main so CI runs on both`); continue; }
