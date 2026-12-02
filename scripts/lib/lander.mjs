@@ -31,8 +31,9 @@ export function look(p, now) {
   const { units, pullsChecked } = inFlight(p, { now, pulls });
   const heads = new Set(pulls.filter((pr) => !pr.isDraft).map((pr) => pr.headRefOid));
   const refused = new Set(runs.filter((r) => heads.has(r.head_sha) && r.conclusion === 'failure' && draftRefusal(p, r.id)).map((r) => r.id));
+  const flaked = new Set(runs.filter((r) => heads.has(r.head_sha) && r.conclusion === 'failure' && !refused.has(r.id) && transientFlakeRun(p, r.id)).map((r) => r.id));
   const picturesDrafts = new Set(pulls.filter((pr) => pr.isDraft && !/: building$/.test(pr.title) && isPicturesCommit(p.root, pr.headRefOid)).map((pr) => pr.number));
-  return { pulls, runs, merged: Array.isArray(merged) ? merged : [], units, pullsChecked, refused, picturesDrafts };
+  return { pulls, runs, merged: Array.isArray(merged) ? merged : [], units, pullsChecked, refused, flaked, picturesDrafts };
 }
 
 function isPicturesCommit(root, sha) {
@@ -54,6 +55,45 @@ export function draftRefusal(p, id) {
   }
   return refusals.get(id);
 }
+
+const TRANSIENT_PATTERNS = [
+  /Test timed out in \d+ms/i,
+  /The runner has received a shutdown signal/i,
+  /lost communication with the server/i,
+  /\b(ECONNRESET|ETIMEDOUT|EAI_AGAIN)\b/,
+  /socket hang up/i,
+];
+const REAL_FAILURE_PATTERNS = [
+  /\bAssertionError\b/,
+  /\bTestingLibraryElementError\b/,
+  /\b(TypeError|ReferenceError|SyntaxError):/,
+  /size check:.*past the .* limit/i,
+  /\bTS\d{4}:/,
+  /Semgrep/i,
+];
+
+/** True when failed job logs show only a transient timeout / runner / network flake and no deterministic code failure. */
+export function isTransientFlakeLog(text) {
+  if (!text || typeof text !== 'string') return false;
+  if (!TRANSIENT_PATTERNS.some((re) => re.test(text))) return false;
+  if (REAL_FAILURE_PATTERNS.some((re) => re.test(text))) return false;
+  return true;
+}
+
+const flakes = new Map();
+export function transientFlakeRun(p, id) {
+  if (!flakes.has(id)) {
+    const out = gh(p.root, ['run', 'view', String(id), '--log-failed']);
+    if (out === null) return false;
+    flakes.set(id, isTransientFlakeLog(out));
+  }
+  return flakes.get(id);
+}
+
+const isRecordOnlyFile = (prefix, f) =>
+  f.startsWith(`${prefix}/`) &&
+  !f.startsWith(`${prefix}/mockups/`) &&
+  f !== `${prefix}/evaluation/quality/rich-set.md`;
 
 const unitName = (u) => `${u.id ?? u.branch}${u.pr ? ` (#${u.pr})` : ''}`;
 const oldest = (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt) || a.number - b.number;
@@ -78,7 +118,7 @@ export function classify(p, seen, memory, now = Date.now()) {
   });
   return [...seen.pulls].sort(oldest).map((pr) => {
     const unit = seen.units.find((u) => u.pr === pr.number);
-    const records = !!unit?.changed.length && unit.changed.every((f) => f.startsWith(`${p.prefix}/`));
+    const records = !!unit?.changed.length && unit.changed.every((f) => isRecordOnlyFile(p.prefix, f));
     // A draft refusal is not a result. When it is the newest run of its workflow on a ready pull request, no real
     // run is coming (Tertia #870 and #862, 15 Nov 2026: the push landed after the ready event), so it is marked ready again.
     const all = seen.runs.filter((r) => r.head_sha === pr.headRefOid);
@@ -86,11 +126,13 @@ export function classify(p, seen, memory, now = Date.now()) {
     const rerun = !pr.isDraft && all.some((r) => seen.refused?.has(r.id) && !onHead.some((o) => o.name === r.name && o.id > r.id));
     const checks = checksState({ workflow_runs: onHead }, []);
     const newest = onHead.reduce((m, r) => (r.id > m.id ? r : m), { id: -1 });
+    const retriedKey = `${pr.number}:${pr.headRefOid}`;
+    const flakeRun = checks === 'failed' && seen.flaked?.has(newest.id) && !memory.retried?.[retriedKey] ? newest.id : null;
     const it = {
       n: pr.number, title: pr.title, branch: pr.headRefName, sha: pr.headRefOid, created: Date.parse(pr.createdAt),
       checks, records, files: unit ? [...new Set([...unit.owns, ...unit.changed])] : [], updated: unit?.updated ?? null,
       runner: /^Being built on the runner/.test(pr.body ?? ''), idle: !!unit?.idle, unit: isUnit(pr.headRefName),
-      run: newest.id, rerun, picturesBounced: pr.isDraft && !/: building$/.test(pr.title) && (seen.picturesDrafts?.has(pr.number) ?? false),
+      run: newest.id, rerun, flakeRun, picturesBounced: pr.isDraft && !/: building$/.test(pr.title) && (seen.picturesDrafts?.has(pr.number) ?? false),
     };
     // A session pushes while its pull request is a draft (CI fails it at once, by design), then marks it ready,
     // which starts a new run on the same commit (Tertia WU-0318, WU-0330, 30 Oct 2026). A failure a newer run has
@@ -103,6 +145,7 @@ export function classify(p, seen, memory, now = Date.now()) {
     else if (pr.isDraft || /: building$/.test(pr.title)) it.state = 'building';
     else if (!it.unit && !pr.autoMergeRequest) it.state = 'person';
     else if (pr.mergeStateStatus === 'DIRTY' || pr.mergeable === 'CONFLICTING') Object.assign(it, { state: 'left', why: 'conflicts with main' });
+    else if (flakeRun && !justFailed) it.state = 'ci';
     else if (checks === 'failed' && !justFailed) Object.assign(it, { state: 'left', why: 'checks failed' });
     else if (wait.length) Object.assign(it, { state: 'waiting', on: wait.map((s) => `${unitName(s.unit)} on ${s.files.slice(0, 5).join(', ')}${s.files.length > 5 ? ` (+${s.files.length - 5} more)` : ''}`) });
     else if (records || checks === 'green') it.state = 'ready';
@@ -131,13 +174,21 @@ export function leave(it, why, memory, now, detail = '') {
  * (null when one is landing already, none is ready, or the units in flight could not be checked). Each comment
  * and alert is due once per item; `memory` keeps what was said, and is updated here. */
 export function plan(items, seen, memory, now, landing) {
-  const todo = { comments: [], alerts: [], update: [], draft: [], reready: [], picturesReady: [], land: null };
+  const todo = { comments: [], alerts: [], update: [], draft: [], reready: [], picturesReady: [], retryFlake: [], land: null };
   const left = (it, why) => { const l = leave(it, why, memory, now); if (l) { todo.comments.push(l.comment); todo.alerts.push(l.alert); if (l.draft) todo.draft.push(l.draft); } };
   const once = (key, f) => { if (!memory.said[key]) { memory.said[key] = now; f(); } };
   const open = new Set(items.map((i) => i.n));
+  memory.retried ??= {};
   for (const it of items) {
     if (it.state !== 'building' && it.state !== 'person') memory.readyAt[it.n] ??= now;
     if (it.picturesBounced) once(`pictures-ready:${it.n}:${it.sha}`, () => todo.picturesReady.push(it.n));
+    if (it.flakeRun && it.state === 'ci') {
+      const rKey = `${it.n}:${it.sha}`;
+      if (!memory.retried[rKey]) {
+        memory.retried[rKey] = { run: it.flakeRun, at: now };
+        todo.retryFlake.push({ n: it.n, run: it.flakeRun, sha: it.sha });
+      }
+    }
     if (it.state === 'left') left(it, it.why);
     if (it.rerun && it.state === 'ci') once(`reready:${it.n}:${it.sha}`, () => todo.reready.push(it.n));
     if (it.state === 'waiting') {
@@ -171,6 +222,7 @@ export function plan(items, seen, memory, now, landing) {
   for (const [n, at] of Object.entries(memory.readyAt)) if (!open.has(Number(n))) memory.merged[n] = { readyAt: at, gone: now };
   for (const [n, m] of Object.entries(memory.merged)) if (now - m.gone > 48 * 3600_000) delete memory.merged[n];
   for (const k of ['armed', 'left', 'waitingSince', 'waited', 'readyAt']) for (const n of Object.keys(memory[k])) if (!open.has(Number(n))) delete memory[k][n];
+  for (const rKey of Object.keys(memory.retried ?? {})) if (!open.has(Number(rKey.split(':')[0]))) delete memory.retried[rKey];
   for (const [k, at] of Object.entries(memory.said)) if (now - at > 7 * 24 * 3600_000) delete memory.said[k];
   if (!landing && seen.pullsChecked) todo.land = items.find((i) => i.state === 'ready') ?? null;
   return todo;
@@ -185,4 +237,4 @@ export function afterLanding(code, it, out, memory, now) {
   return l;
 }
 
-export const freshMemory = () => ({ said: {}, armed: {}, left: {}, waitingSince: {}, waited: {}, readyAt: {}, merged: {} });
+export const freshMemory = () => ({ said: {}, armed: {}, left: {}, waitingSince: {}, waited: {}, readyAt: {}, merged: {}, retried: {} });

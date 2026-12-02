@@ -10,6 +10,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileS
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { classify, freshMemory, isTransientFlakeLog, plan } from './lib/lander.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const now = Math.floor(Date.now() / 1000);
@@ -304,4 +305,45 @@ test('a non-building draft PR whose head commit is Pictures: remade on Linux is 
   t.poll();
   assert.equal(t.calls().filter((a) => a.join(' ') === 'pr ready 103').length, 1, 'marked ready once for the Pictures commit');
   assert.ok(t.calls().some((a) => a[0] === 'pr' && a[1] === 'merge' && a[2] === '103' && a.includes('--auto')), 're-armed auto-merge');
+});
+
+test('isTransientFlakeLog detects timeout/runner flakes and rejects deterministic code failures', () => {
+  assert.equal(isTransientFlakeLog('FAIL src/core/facts/recheck.test.ts\nError: Test timed out in 15000ms.'), true);
+  assert.equal(isTransientFlakeLog('The runner has received a shutdown signal.'), true);
+  assert.equal(isTransientFlakeLog('AssertionError: expected 1 to equal 2'), false);
+  assert.equal(isTransientFlakeLog('Error: Test timed out in 15000ms.\nAssertionError: expected 1 to equal 2'), false);
+  assert.equal(isTransientFlakeLog('size check: foo.ts grew from 4,900 to 5,200 tokens, past the 5,000 limit.'), false);
+  assert.equal(isTransientFlakeLog(''), false);
+});
+
+test('transient CI flake is retried once per (PR, SHA) without bouncing to draft, then left if rerun also fails', () => {
+  const p = { root: '/tmp', prefix: 'docs/kompass' };
+  const pr = { number: 201, title: 'WU-0736: test', headRefName: 'kompass/WU-0736-x', headRefOid: 'abc1234', isDraft: false, createdAt: iso(now - 3600), body: '', autoMergeRequest: { mergeMethod: 'SQUASH' } };
+  const run1 = { id: 9001, name: 'CI', head_sha: 'abc1234', status: 'completed', conclusion: 'failure', created_at: iso(now - 600), updated_at: iso(now - 600) };
+  const seen = { pulls: [pr], runs: [run1], merged: [], units: [], pullsChecked: true, refused: new Set(), flaked: new Set([9001]), picturesDrafts: new Set() };
+  const mem = freshMemory();
+
+  // First failure: retryFlake scheduled, NOT bounced to draft, NOT alerted
+  const items1 = classify(p, seen, mem, now * 1000);
+  const todo1 = plan(items1, seen, mem, now * 1000, null);
+  assert.equal(items1[0].state, 'ci');
+  assert.deepEqual(todo1.retryFlake, [{ n: 201, run: 9001, sha: 'abc1234' }]);
+  assert.deepEqual(todo1.draft, []);
+  assert.deepEqual(todo1.alerts, []);
+
+  // Second failure on same SHA: already retried once -> left + bounced to draft
+  const items2 = classify(p, seen, mem, (now + 60) * 1000);
+  const todo2 = plan(items2, seen, mem, (now + 60) * 1000, null);
+  assert.equal(items2[0].state, 'left');
+  assert.deepEqual(todo2.retryFlake, []);
+  assert.deepEqual(todo2.draft, [201]);
+});
+
+test('docs/kompass/mockups/*.html is NOT treated as records-only by the lander', () => {
+  const p = { root: '/tmp', prefix: 'docs/kompass' };
+  const pr = { number: 202, title: 'docs(kompass): mockup', headRefName: 'docs/mockup', headRefOid: 'def5678', isDraft: false, createdAt: iso(now - 600), body: '', autoMergeRequest: { mergeMethod: 'SQUASH' } };
+  const seen = { pulls: [pr], runs: [], merged: [], units: [{ pr: 202, branch: 'docs/mockup', owns: [], changed: ['docs/kompass/mockups/drawer.html'] }], pullsChecked: true, refused: new Set(), flaked: new Set(), picturesDrafts: new Set() };
+  const items = classify(p, seen, freshMemory(), now * 1000);
+  assert.equal(items[0].records, false);
+  assert.equal(items[0].state, 'ci');
 });
