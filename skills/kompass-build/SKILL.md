@@ -22,6 +22,7 @@ Run `node <kompass-skills>/scripts/prepare-unit.mjs docs/kompass WU-NNNN` (on th
 
 - **Failing test first.** Write or extend the proving test for each criterion and confirm it fails before implementing. For a defect, reproduce it first; if unprovable, park with evidence.
 - **Own the change directly.** Edit inside the unit's owned files and owning module front doors; reuse existing helpers and design tokens. Follow the project's `CLAUDE.md` (and any UI/language rules it links).
+- **Enforce Security Benchmarks (`CLAUDE.md`):** route every AI/LLM call through the single model door (`gate`); keep all persistence behind `gate.*` (never direct DB access from routes or server actions); enforce caller auth, tenant (`school`), role, and ownership server-side with failing-first negative-access tests (401/403 cross-school, wrong-role, self-confirmation); validate API inputs with strict `zod` schemas, follow envelope encryption/key hygiene on PII stores, and keep audit logs PII-free.
 - **Consult `modern-web-guidance`** for non-trivial HTML/CSS/client-side JS work.
 - **Never loosen a check:** never weaken test expectations, lint/type/boundary/token rules, scanner settings, locked files, or add inline suppressions (`eslint-disable`, `@ts-ignore`, `# noqa`). If a protected file must change, park and ask the operator.
 
