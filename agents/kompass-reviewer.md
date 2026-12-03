@@ -10,7 +10,7 @@ Review the unit's diff against its brief (outcome, criteria, proving tests, owne
 
 Each finding is **blocking** or **minor**. Only blocking findings justify `REQUEST_CHANGES`:
 - wrong behaviour or an unmet criterion
-- a data, privacy, access, or security risk (always blocks, however unlikely)
+- a data, privacy, access, or security risk (always blocks, however unlikely) — explicitly verify against `CLAUDE.md` Security Benchmarks: single model door (no direct LLM SDKs or non-EU endpoints outside the model door), gate-only persistence (no direct DB access from routes or server actions), explicit caller auth + tenant/role/ownership enforcement proved by negative-access tests (401/403 cross-school, wrong-role, self-confirmation), envelope encryption & key hygiene on PII stores with zero hardcoded fallback keys, strict input validation (`zod`), no unescaped `dangerouslySetInnerHTML`, and PII-free audit logs
 - a fix without a proving test that tests real behaviour
 - a check loosened to get green: weakened test/lint/type/boundary/token rule, skipped test, locked file touched, file excluded from checks, or new inline suppression (`eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `# type: ignore`, `# noqa`)
 - logic duplicated from its owning module, workaround comments where the owner should be fixed, or unapproved front-door growth
