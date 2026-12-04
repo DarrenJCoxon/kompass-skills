@@ -132,6 +132,23 @@ if (latestSeq) {
   const wt = latestSeq.sections['Walkthrough'] || '';
   if (ho || wt) ctxParts.push('', `## Sequence ${latestSeq.id} notes`, ho, wt);
 }
+// Zero-token static code map: list exported symbols of existing owned files + prior diff summary on resumed branches.
+const exportLines = [];
+for (const pat of unit.owns) {
+  if (pat.includes('*')) continue;
+  const abs = join(wtDir, pat);
+  if (!existsSync(abs) || !/\.(ts|tsx|mjs|js)$/.test(pat)) continue;
+  const sigs = readFileSync(abs, 'utf8')
+    .split('\n')
+    .filter((l) => /^export\s+(async\s+)?(function|const|class|type|interface)\s+/.test(l))
+    .map((l) => l.trim().slice(0, 120));
+  if (sigs.length) exportLines.push(`### ${pat}`, ...sigs.slice(0, 25).map((s) => `- \`${s}\``));
+}
+if (exportLines.length) ctxParts.push('', '## Owned file exports (pre-computed)', ...exportLines);
+if (existing) {
+  const diffStat = git(wtDir, ['diff', '--stat', 'origin/main'], { allowFail: true });
+  if (diffStat) ctxParts.push('', '## Existing branch diff vs origin/main', '```', diffStat, '```');
+}
 const ctxPath = join(wtDir, '.kompass', `context-${wantId}.md`);
 mkdirSync(dirname(ctxPath), { recursive: true });
 writeFileSync(ctxPath, ctxParts.filter((x) => x !== undefined).join('\n') + '\n');

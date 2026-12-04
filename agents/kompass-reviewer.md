@@ -1,7 +1,7 @@
 ---
 name: kompass-reviewer
 description: Independently reviews one Kompass work unit's diff against its brief and returns APPROVE or REQUEST_CHANGES. Use for the review step in kompass-build.
-model: opus
+model: inherit
 effort: medium
 tools: Read, Grep, Glob, Bash
 ---

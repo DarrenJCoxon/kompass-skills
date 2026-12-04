@@ -23,9 +23,19 @@ const maxAttempts = Number(opt('--attempts', 4));
 const engine = opt('--engine', process.env.KOMPASS_ENGINE || 'claude');
 const claude = opt('--claude', 'claude');
 const agyBin = opt('--agy', 'agy');
-const defaultModel = engine === 'agy' ? (process.env.KOMPASS_MODEL || '') : (process.env.KOMPASS_MODEL || 'opus');
-const model = opt('--model', defaultModel); // the coordinator; builder, searcher and reviewer models come from their agent files
-const rebaseModel = opt('--rebase-model', engine === 'agy' ? (process.env.KOMPASS_REBASE_MODEL || '') : (process.env.KOMPASS_REBASE_MODEL || 'sonnet'));
+const hasExplicitModel = args.includes('--model');
+const defaultModel = engine === 'agy' ? (process.env.KOMPASS_MODEL || 'gemini-4-neon-medium') : (process.env.KOMPASS_MODEL || 'opus');
+const model = opt('--model', defaultModel); // heavy/security/gate/agent units
+const defaultFastModel = hasExplicitModel ? model : (engine === 'agy' ? (process.env.KOMPASS_FAST_MODEL || process.env.KOMPASS_REBASE_MODEL || 'gemini-4-hydrogen-medium') : (process.env.KOMPASS_FAST_MODEL || 'sonnet'));
+const fastModel = opt('--fast-model', defaultFastModel);
+const rebaseModel = opt('--rebase-model', engine === 'agy' ? (process.env.KOMPASS_REBASE_MODEL || fastModel) : (process.env.KOMPASS_REBASE_MODEL || 'sonnet'));
+
+/** Routes high-risk core/gate/agent/security units to the deep model (Neon) and UI/E2E/copy/polish units to the fast model (Hydrogen). */
+const DEEP_UNIT_RE = /\b(gate|agent|record|calculators|facts|auth|security|privacy|migration|crypto|mfa|totp|d-094)\b/i;
+function pickUnitModel(unit) {
+  const hay = `${unit.module ?? ''} ${unit.title ?? ''} ${(unit.owns ?? []).join(' ')}`;
+  return DEEP_UNIT_RE.test(hay) ? model : fastModel;
+}
 
 function sessionCmd(prompt, sessionModel) {
   if (engine === 'agy') {
@@ -101,12 +111,13 @@ function startNext(open = openUnitIds(root)) {
     log(`skip ${unit.id}: not delivered after ${maxAttempts} sessions; needs a look`);
     return startNext(open);
   }
+  const sessionModel = isRebase ? rebaseModel : pickUnitModel(unit);
   if (isRebase) {
     rebases.set(unit.id, (rebases.get(unit.id) ?? 0) + 1);
-    log(`rebase ${unit.id} (PR #${conflictPr}, sonnet): ${unit.title}`);
+    log(`rebase ${unit.id} (PR #${conflictPr}, ${sessionModel || 'default'}): ${unit.title}`);
   } else {
     attempts.set(unit.id, (attempts.get(unit.id) ?? 0) + 1);
-    log(`start ${unit.id} (attempt ${attempts.get(unit.id)}): ${unit.title}`);
+    log(`start ${unit.id} (attempt ${attempts.get(unit.id)}, ${sessionModel || 'default'}): ${unit.title}`);
   }
   // The session starts in this checkout, so bring it to main first: a stale copy once made a session ask for a decision already made (WU-0159).
   try { const said = execFileSync('bash', [join(here, 'sync-main.sh')], { cwd: root, encoding: 'utf8' }).trim(); if (said && !said.includes('on the latest main')) log(said); } catch (e) { log(`main sync failed: ${e.message}`); }
@@ -114,7 +125,6 @@ function startNext(open = openUnitIds(root)) {
   const prompt = isRebase
     ? `Resolve merge conflicts with origin/main for ${unit.id} (PR #${conflictPr}). Run node ${join(here, 'prepare-unit.mjs')} ${dir} ${unit.id} to open its worktree, merge origin/main, resolve each conflicted file cleanly (keep both sides of protected-checks/lock files, never hand-merge screenshots), run node ${join(here, 'preflight-check.mjs')} and the unit's proving tests, commit, push, confirm headRefOid matches, mark PR #${conflictPr} ready (gh pr ready ${conflictPr}), and remove the worktree. Do not change unrelated code.`
     : `/kompass-build ${unit.id}`;
-  const sessionModel = isRebase ? rebaseModel : model;
   const { bin, argv } = sessionCmd(prompt, sessionModel);
   const child = startSession(bin, argv, { cwd: root, env: slotEnv(slot) });
   active.set(unit.id, child);
