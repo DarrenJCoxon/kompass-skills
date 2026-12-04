@@ -30,11 +30,14 @@ const defaultFastModel = hasExplicitModel ? model : (engine === 'agy' ? (process
 const fastModel = opt('--fast-model', defaultFastModel);
 const rebaseModel = opt('--rebase-model', engine === 'agy' ? (process.env.KOMPASS_REBASE_MODEL || fastModel) : (process.env.KOMPASS_REBASE_MODEL || 'sonnet'));
 
-/** Routes high-risk core/gate/agent/security units to the deep model (Neon) and UI/E2E/copy/polish units to the fast model (Hydrogen). */
+/** Default all design, feature, gate, agent, and UI-build units to Neon (`model`). Route ONLY lower-order units (E2E proofs, copy/polish/tidy, docs/records) and rebases to Hydrogen (`fastModel`). */
 const DEEP_UNIT_RE = /\b(gate|agent|record|calculators|facts|auth|security|privacy|migration|crypto|mfa|totp|d-094)\b/i;
+const LOWER_ORDER_UNIT_RE = /\b(e2e[- ]proof|polish|tidy|copy[- ]only|records?[- ]only)\b/i;
 function pickUnitModel(unit) {
-  const hay = `${unit.module ?? ''} ${unit.title ?? ''} ${(unit.owns ?? []).join(' ')}`;
-  return DEEP_UNIT_RE.test(hay) ? model : fastModel;
+  const hay = `${unit.module ?? ''} ${unit.file ?? ''} ${unit.title ?? ''} ${(unit.owns ?? []).join(' ')}`;
+  if (DEEP_UNIT_RE.test(hay)) return model;
+  const e2eOnly = (unit.owns ?? []).length > 0 && (unit.owns ?? []).every((p) => /^e2e\/|^docs\//.test(p));
+  return (e2eOnly || LOWER_ORDER_UNIT_RE.test(hay)) ? fastModel : model;
 }
 
 function sessionCmd(prompt, sessionModel) {
