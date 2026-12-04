@@ -36,7 +36,7 @@ Run `node <kompass-skills>/scripts/prepare-unit.mjs docs/kompass WU-NNNN` (on th
 
 ## 4. Review
 
-Save the diff against `origin/main` and run `kompass-reviewer` against the diff and unit file (high effort on Gemini Neon for privacy, access, security, or figures; fast/medium on Hydrogen for pure UI/copy/E2E).
+Save the diff against `origin/main` and run `kompass-reviewer` (**always on Gemini 4 Neon** — high effort for privacy, access, security, or figures; medium for routine diffs) against the diff and unit file. Use Hydrogen subagents only for codebase research or lower-order mechanical edits, never for design, planning, or review.
 
 - Fix blocking findings, then re-send **only the fix diff and prior findings**. If a blocking finding requires touching a non-locked file outside `owns`, expand `owns` in the unit file, log why, and fix it in the same round rather than parking.
 - **Convergence-aware review cap:** Aim to clear in 1–2 rounds (3 for privacy/access/security/figures). If blocking findings are strictly decreasing each round (e.g. 6 → 2 → 1), allow up to 2 extra convergence rounds (max 5) to finish cleanly instead of parking right before the finish line; park early if the same blocker repeats without progress. Non-blocking or `rare` findings become follow-up units.
