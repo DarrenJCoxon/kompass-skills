@@ -20,6 +20,7 @@ Run `node <kompass-skills>/scripts/prepare-unit.mjs docs/kompass WU-NNNN` (on th
 
 ## 2. Build
 
+- **Pre-implementation impact scan (avoid multi-round stalls):** Before writing code on any unit touching access control, roles, schemas, or shared doors, grep all callers/read doors across the repo so every affected door is covered on Round 1. If a non-locked file outside `owns` must be updated to keep a security, privacy, access, or correctness invariant whole, **expand `owns` in the unit file immediately, log why in `## Log`, and implement it** — never stall or park solely because a non-locked file was omitted from the initial `owns` list.
 - **Failing test first.** Write or extend the proving test for each criterion and confirm it fails before implementing. For a defect, reproduce it first; if unprovable, park with evidence.
 - **Own the change directly.** Edit inside the unit's owned files and owning module front doors; reuse existing helpers and design tokens. Follow the project's `CLAUDE.md` (and any UI/language rules it links).
 - **Enforce Security Benchmarks (`CLAUDE.md`):** route every AI/LLM call through the single model door (`gate`); keep all persistence behind `gate.*` (never direct DB access from routes or server actions); enforce caller auth, tenant (`school`), role, and ownership server-side with failing-first negative-access tests (401/403 cross-school, wrong-role, self-confirmation); validate API inputs with strict `zod` schemas, follow envelope encryption/key hygiene on PII stores, and keep audit logs PII-free.
@@ -36,8 +37,8 @@ Run `node <kompass-skills>/scripts/prepare-unit.mjs docs/kompass WU-NNNN` (on th
 
 Save the diff against `origin/main` and run `kompass-reviewer` against the diff and unit file (give it high effort when touching privacy, figures, or access).
 
-- Fix blocking findings, then re-send **only the fix diff and prior findings**.
-- **Max 2 review rounds** (3 only if a privacy, access, security, or wrong-figure finding remains; otherwise park). Non-blocking or `rare` findings become follow-up units.
+- Fix blocking findings, then re-send **only the fix diff and prior findings**. If a blocking finding requires touching a non-locked file outside `owns`, expand `owns` in the unit file, log why, and fix it in the same round rather than parking.
+- **Convergence-aware review cap:** Aim to clear in 1–2 rounds (3 for privacy/access/security/figures). If blocking findings are strictly decreasing each round (e.g. 6 → 2 → 1), allow up to 2 extra convergence rounds (max 5) to finish cleanly instead of parking right before the finish line; park early if the same blocker repeats without progress. Non-blocking or `rare` findings become follow-up units.
 - Review stays valid across `origin/main` merges or record-only edits.
 
 ## 5. Hand-over & deliver
