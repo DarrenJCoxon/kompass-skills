@@ -35,6 +35,10 @@ if (existsSync(pkgPath)) {
       if (!run(`${pm} ${name}`, pm, pmArgs(name))) failed = true;
     }
   }
+  const secGuard = join(cwd, 'src/app/route-security-guard.test.ts');
+  if (existsSync(secGuard)) {
+    if (!run('route-security-guard', 'npx', ['vitest', 'run', 'src/app/route-security-guard.test.ts'])) failed = true;
+  }
 }
 
 process.exit(failed ? 1 : 0);

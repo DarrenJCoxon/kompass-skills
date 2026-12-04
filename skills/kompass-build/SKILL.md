@@ -27,15 +27,16 @@ Run `node <kompass-skills>/scripts/prepare-unit.mjs docs/kompass WU-NNNN` (on th
 - **Consult `modern-web-guidance`** for non-trivial HTML/CSS/client-side JS work.
 - **Never loosen a check:** never weaken test expectations, lint/type/boundary/token rules, scanner settings, locked files, or add inline suppressions (`eslint-disable`, `@ts-ignore`, `# noqa`). If a protected file must change, park and ask the operator.
 
-## 3. Check locally
+## 3. Check locally (lean testing — never over-test)
 
-- Run `node <kompass-skills>/scripts/preflight-check.mjs` in the worktree (size-check, type-check, lint) plus the unit's proving tests.
-- Run any CI security scanner (e.g. Semgrep/Trivy) over changed files if configured.
-- For UI changes, run the covering browser test files and compare against the approved mockup. Do not run the full test suite locally unless asked; CI runs it.
+- **Batch your proving tests into ONE command:** run ONLY the unit's own proving test file(s) together (`pnpm vitest run <file1> <file2>`) so DB bootstrap runs once, not once per file. Never run unrelated test suites or the full test suite locally — CI runs the full suite.
+- Run `node <kompass-skills>/scripts/preflight-check.mjs` in the worktree (runs `size-check`, `typecheck`, `lint`, `deadcode`, and `route-security-guard` in one shot) **before** invoking `kompass-reviewer`.
+- Run any CI security scanner (e.g. Semgrep) over changed files if configured.
+- For UI changes, run only the covering browser spec (`-g "<test name>"` while iterating, full spec once at the end) and compare against the approved mockup.
 
 ## 4. Review
 
-Save the diff against `origin/main` and run `kompass-reviewer` against the diff and unit file (give it high effort when touching privacy, figures, or access).
+Save the diff against `origin/main` and run `kompass-reviewer` against the diff and unit file (high effort on Gemini Neon for privacy, access, security, or figures; fast/medium on Hydrogen for pure UI/copy/E2E).
 
 - Fix blocking findings, then re-send **only the fix diff and prior findings**. If a blocking finding requires touching a non-locked file outside `owns`, expand `owns` in the unit file, log why, and fix it in the same round rather than parking.
 - **Convergence-aware review cap:** Aim to clear in 1–2 rounds (3 for privacy/access/security/figures). If blocking findings are strictly decreasing each round (e.g. 6 → 2 → 1), allow up to 2 extra convergence rounds (max 5) to finish cleanly instead of parking right before the finish line; park early if the same blocker repeats without progress. Non-blocking or `rare` findings become follow-up units.
@@ -46,9 +47,7 @@ Save the diff against `origin/main` and run `kompass-reviewer` against the diff 
 Fill in the unit's **Hand-over** section concisely:
 - **What changed**, **Tests** (pass counts), **Review** (verdict, rounds, fixes), **Decisions**, **How to try it**, **Known issues and follow-ups**, **For the next unit**, and **Evidence** (report every failure plainly; soften nothing).
 
-Set `status: delivered`, add `pr:`, and log it. Commit with `WU-NNNN:` messages and push **once**.
-
-- Update the draft PR: title `WU-NNNN: <title>`, body = hand-over (`gh pr edit`), verify `headRefOid` matches `HEAD`, mark ready (`gh pr ready`), and post `Kompass review: APPROVE`.
+Set `status: delivered`, add `pr:`, and log it. Then run `node <kompass-skills>/scripts/deliver-unit.mjs <worktree> docs/kompass WU-NNNN` (commits, pushes once, updates PR title/body, verifies `headRefOid`, marks ready, and posts `Kompass review: APPROVE` in one command).
 - **When `KOMPASS_LANDER=1` (default on runner):** hand over to the lander, remove the worktree (`reclaim-worktrees.sh`), and stop.
 - **Without `KOMPASS_LANDER=1`:** follow `skills/kompass-build/direct-landing.md`.
 - Only touch your own unit file, new `decisions/`, and follow-up units (never commit `plan.html` or edit sequence files).
