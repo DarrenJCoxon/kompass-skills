@@ -69,7 +69,7 @@ function mainUnits() {
   return readUnits(source(dir, 'origin/main'));
 }
 
-const sequence = currentSequence(mainUnits());
+let sequence = currentSequence(mainUnits());
 
 function handOver() {
   const units = mainUnits();
@@ -165,16 +165,41 @@ function tick() {
   }
 }
 
-const sequences = readSequences(source(dir, 'origin/main'));
-const waiting = awaitingWalkthrough(sequences, sequence); // fixes added to a sequence while it is walked through are built at once
-const first = sequence === null ? [] : stepsFirst(sequences, sequence);
-if (waiting !== null) {
-  log(`run not started: sequence ${waiting} is handed over and waiting for its walkthrough; record the walkthrough first`);
-} else if (sequence === null) {
-  log('run not started: every unit is delivered or parked');
-} else if (first.length) {
-  log(`run not started: sequence ${sequence} has steps to do first (tick each in its sequence file when done): ${first.join('; ')}`);
-} else {
+const STARTUP_WAIT_MS = 15 * 60_000;
+const STARTUP_POLL_MS = 30_000;
+const startupDeadline = Date.now() + STARTUP_WAIT_MS;
+let loggedStartupWait = false;
+
+function tryStart() {
+  const units = mainUnits();
+  const seq = currentSequence(units);
+  const sequences = readSequences(source(dir, 'origin/main'));
+  const waiting = awaitingWalkthrough(sequences, seq); // fixes added to a sequence while it is walked through are built at once
+  const first = seq === null ? [] : stepsFirst(sequences, seq);
+  if (waiting !== null || seq === null) {
+    // A records PR (sequence acceptance or unit unpark) may still be merging in CI; poll briefly instead of exiting immediately and wasting the run window.
+    if (Date.now() < startupDeadline && !existsSync(join(dir, 'STOP'))) {
+      if (!loggedStartupWait) {
+        loggedStartupWait = true;
+        log(waiting !== null
+          ? `waiting for sequence ${waiting} walkthrough/acceptance PR to land on main (polling every 30s for up to 15m)`
+          : 'waiting for a ready unit to land on main (polling every 30s for up to 15m)');
+      }
+      setTimeout(tryStart, STARTUP_POLL_MS);
+      return;
+    }
+    log(waiting !== null
+      ? `run not started: sequence ${waiting} is handed over and waiting for its walkthrough; record the walkthrough first`
+      : 'run not started: every unit is delivered or parked');
+    return;
+  }
+  if (first.length) {
+    log(`run not started: sequence ${seq} has steps to do first (tick each in its sequence file when done): ${first.join('; ')}`);
+    return;
+  }
+  sequence = seq;
   log(`run started: sequence ${sequence}, ${dir}, ${hours} h, ${parallel} at a time`);
   tick();
 }
+
+tryStart();
