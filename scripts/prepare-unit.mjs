@@ -4,9 +4,10 @@
 // and writes a compact context pack (.kompass/context-WU-NNNN.md) so the coordinator skips 8-12 boilerplate turns.
 // usage: prepare-unit.mjs <docs/kompass> <WU-NNNN> [--no-gh] [--no-push]
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collectGotchas } from './lib/gotchas.mjs';
 import { project, unitBranches } from './lib/inflight.mjs';
 import { readModules, readSequences, readUnits, source } from './lib/records.mjs';
 
@@ -132,19 +133,34 @@ if (latestSeq) {
   const wt = latestSeq.sections['Walkthrough'] || '';
   if (ho || wt) ctxParts.push('', `## Sequence ${latestSeq.id} notes`, ho, wt);
 }
-// Zero-token static code map: list exported symbols of existing owned files + prior diff summary on resumed branches.
+// Conditional directory GOTCHAS.md matched to unit.owns (compaction-immune rules).
+const gotchas = collectGotchas(wtDir, unit.owns);
+if (gotchas.length) {
+  ctxParts.push('', '## Conditional directory gotchas (re-read on retries)');
+  for (const g of gotchas) {
+    ctxParts.push('', `### ${g.relPath}`, g.content);
+  }
+}
+// Zero-token static code map: list exported symbols & size budgets of existing owned files + prior diff summary on resumed branches.
 const exportLines = [];
 for (const pat of unit.owns) {
   if (pat.includes('*')) continue;
   const abs = join(wtDir, pat);
   if (!existsSync(abs) || !/\.(ts|tsx|mjs|js)$/.test(pat)) continue;
+  const bytes = statSync(abs).size;
+  const tokens = Math.ceil(bytes / 4);
+  const budgetNote = tokens > 5000
+    ? ` (~${tokens} tokens — OVER 5,000 LIMIT: MUST NOT GROW)`
+    : tokens > 4200
+      ? ` (~${tokens} tokens — near 5,000 limit; split before growing)`
+      : ` (~${tokens} tokens)`;
   const sigs = readFileSync(abs, 'utf8')
     .split('\n')
     .filter((l) => /^export\s+(async\s+)?(function|const|class|type|interface)\s+/.test(l))
     .map((l) => l.trim().slice(0, 120));
-  if (sigs.length) exportLines.push(`### ${pat}`, ...sigs.slice(0, 25).map((s) => `- \`${s}\``));
+  exportLines.push(`### ${pat}${budgetNote}`, ...(sigs.length ? sigs.slice(0, 25).map((s) => `- \`${s}\``) : ['- _(no top-level exports)_']));
 }
-if (exportLines.length) ctxParts.push('', '## Owned file exports (pre-computed)', ...exportLines);
+if (exportLines.length) ctxParts.push('', '## Owned file exports & size budgets (pre-computed)', ...exportLines);
 if (existing) {
   const diffStat = git(wtDir, ['diff', '--stat', 'origin/main'], { allowFail: true });
   if (diffStat) ctxParts.push('', '## Existing branch diff vs origin/main', '```', diffStat, '```');
@@ -163,5 +179,5 @@ try {
   inFlightOut = ((e.stdout || '') + (e.stderr || '')).toString().trim();
 }
 
-console.log(JSON.stringify({ unit: wantId, worktree: wtDir, branch, pr: prNumber, resumed: !!existing, contextFile: ctxPath, inFlightExit, inFlightOut }, null, 2));
+console.log(JSON.stringify({ unit: wantId, worktree: wtDir, branch, pr: prNumber, resumed: !!existing, contextFile: ctxPath, gotchaFiles: gotchas.map((g) => g.relPath), inFlightExit, inFlightOut }, null, 2));
 process.exit(inFlightExit === 3 || inFlightExit === 4 ? inFlightExit : 0);

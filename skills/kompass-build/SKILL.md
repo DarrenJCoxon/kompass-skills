@@ -29,16 +29,16 @@ Run `node <kompass-skills>/scripts/prepare-unit.mjs docs/kompass WU-NNNN` (on th
 
 ## 3. Check locally (lean testing — never over-test)
 
-- **Batch your proving tests into ONE command:** run ONLY the unit's own proving test file(s) together (`pnpm vitest run <file1> <file2>`) so DB bootstrap runs once, not once per file. Never run unrelated test suites or the full test suite locally — CI runs the full suite.
+- **Batch your proving tests into ONE command:** run ONLY the unit's own proving test file(s) together (`node <kompass-skills>/scripts/run-lean.mjs -- pnpm vitest run <file1> <file2>`) so DB bootstrap runs once and noisy progress/migrate logs are compressed. Never run unrelated test suites or the full test suite locally — CI runs the full suite.
 - Run `node <kompass-skills>/scripts/preflight-check.mjs` in the worktree (runs `size-check`, `typecheck`, `lint`, `deadcode`, and `route-security-guard` in one shot) **before** invoking `kompass-reviewer`.
 - Run any CI security scanner (e.g. Semgrep) over changed files if configured.
 - For UI changes, run only the covering browser spec (`-g "<test name>"` while iterating, full spec once at the end) and compare against the approved mockup.
 
 ## 4. Review
 
-Save the diff against `origin/main` and run `kompass-reviewer` (**always on Gemini 4 Neon** — high effort for privacy, access, security, or figures; medium for routine diffs) against the diff and unit file. Use Hydrogen subagents only for codebase research or lower-order mechanical edits, never for design, planning, or review.
+Run `node <kompass-skills>/scripts/review-pack.mjs <worktree> docs/kompass WU-NNNN` to assemble `.kompass/review-pack-WU-NNNN.md` (unit criteria, changed-file token budgets, conditional `GOTCHAS.md` rules, exported symbols, and capped diff) and send that single pack to `kompass-reviewer` (**always on Gemini 4 Neon** — high effort for privacy, access, security, or figures; medium for routine diffs). Use Hydrogen subagents only for codebase research or lower-order mechanical edits, never for design, planning, or review.
 
-- Fix blocking findings, then re-send **only the fix diff and prior findings**. If a blocking finding requires touching a non-locked file outside `owns`, expand `owns` in the unit file, log why, and fix it in the same round rather than parking.
+- Fix blocking findings, then re-run `review-pack.mjs <worktree> docs/kompass WU-NNNN --since <last-reviewed-sha>` and re-send **only the fix review pack and prior findings**. If a blocking finding requires touching a non-locked file outside `owns`, expand `owns` in the unit file, log why, and fix it in the same round rather than parking.
 - **Convergence-aware review cap:** Aim to clear in 1–2 rounds (3 for privacy/access/security/figures). If blocking findings are strictly decreasing each round (e.g. 6 → 2 → 1), allow up to 2 extra convergence rounds (max 5) to finish cleanly instead of parking right before the finish line; park early if the same blocker repeats without progress. Non-blocking or `rare` findings become follow-up units.
 - Review stays valid across `origin/main` merges or record-only edits.
 
