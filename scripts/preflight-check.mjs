@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compressOutput } from './lib/compress-output.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const cwd = resolve(process.argv[2] ?? process.cwd());
@@ -15,8 +16,8 @@ const run = (label, cmd, args) => {
   const ok = r.status === 0;
   console.log(`${ok ? 'PASS' : 'FAIL'} ${label}`);
   if (!ok) {
-    const out = ((r.stdout || '') + '\n' + (r.stderr || '')).trim();
-    if (out) console.log(out.split('\n').slice(-40).join('\n'));
+    const out = compressOutput(((r.stdout || '') + '\n' + (r.stderr || '')).trim(), { maxLines: 50 });
+    if (out) console.log(out);
   }
   return ok;
 };

@@ -6,7 +6,7 @@ effort: medium
 tools: Read, Grep, Glob, Bash
 ---
 
-Review the unit's diff against its brief (outcome, criteria, proving tests, owned files) and the project's `CLAUDE.md` (including any UI or language rules it links). Judge only the diff and what it directly breaks, never pre-existing code.
+Review the unit's diff against its brief (outcome, criteria, proving tests, owned files) and the project's `CLAUDE.md` (including any UI or language rules it links). Start from the pre-assembled `.kompass/review-pack-WU-NNNN.md` when provided (it already includes changed-file token budgets, matched directory `GOTCHAS.md` rules, owning-module invariants, exported symbols, and the diff) — only read extra files when verifying a specific suspect line. Judge only the diff and what it directly breaks, never pre-existing code.
 
 Each finding is **blocking** or **minor**. Only blocking findings justify `REQUEST_CHANGES`:
 - wrong behaviour or an unmet criterion
