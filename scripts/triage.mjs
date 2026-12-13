@@ -72,6 +72,32 @@ async function fetchSentryIssues() {
   return Array.isArray(data) ? data.map(normalizeSentryIssue) : [];
 }
 
+async function ignoreSentryIssue(item, reason) {
+  if (item.source !== 'sentry' || !item.externalId) return;
+  const token = process.env.SENTRY_API_TOKEN;
+  if (!token) return;
+  const base = (process.env.SENTRY_API_BASE || 'https://de.sentry.io').replace(/\/$/, '');
+  const id = encodeURIComponent(item.externalId);
+  const headers = { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' };
+  const note = `Kompass triage (tier4 — ignored): ${String(reason || 'Already fixed / noise').slice(0, 500)}`;
+  try {
+    await fetch(`${base}/api/0/issues/${id}/comments/`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ text: note }),
+      signal: AbortSignal.timeout(15_000),
+    });
+    await fetch(`${base}/api/0/issues/${id}/`, {
+      method: 'PUT',
+      headers,
+      body: JSON.stringify({ status: 'ignored' }),
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch (e) {
+    log(`sentry ignore failed for ${item.shortId}: ${e.message}`);
+  }
+}
+
 async function fetchSupportTickets() {
   const feedUrl = process.env.TRIAGE_FEED_URL;
   const token = process.env.TRIAGE_API_TOKEN;
@@ -207,10 +233,15 @@ async function handleCandidate(item) {
   }
 
   if (result.tier === 'tier4') {
+    const reason = result.reason || 'Already fixed / non-actionable noise';
     ledger.seen[item.key] = { status: 'ignored', attempts, shortId: item.shortId, tier: 'tier4', lastUpdated: Date.now() };
     save();
-    await patchTicketStatus(item, { status: 'closed', triage_notes: result.reason || 'Already fixed / noise' });
-    log(`triage ignored ${item.shortId} (tier4): ${result.reason ?? ''}`);
+    await patchTicketStatus(item, { status: 'closed', triage_notes: reason });
+    await ignoreSentryIssue(item, reason);
+    await sendTelegram({
+      text: `Checked — safe to ignore: ${item.shortId} (${item.title})\n${reason.slice(0, 280)}${item.permalink ? `\n${item.permalink}` : ''}`,
+    });
+    log(`triage ignored ${item.shortId} (tier4): ${reason}`);
     return;
   }
 
@@ -231,6 +262,9 @@ async function handleCandidate(item) {
   await patchTicketStatus(item, { status: 'triaged', triage_notes: result.summary });
 
   log(`building hotfix ${item.shortId} on ${branch} (${result.tier})`);
+  await sendTelegram({
+    text: `On it (${result.tier}): ${item.shortId} — ${(result.summary || item.title).slice(0, 240)}\nBuilding hotfix PR now.`,
+  });
   const build = runAgent(buildHotfixPrompt(item, result, branch), {
     KOMPASS_SLOT: 'hotfix',
     E2E_PORT: '3104',
