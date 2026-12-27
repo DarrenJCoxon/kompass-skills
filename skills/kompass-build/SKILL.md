@@ -33,6 +33,7 @@ Run `node <kompass-skills>/scripts/prepare-unit.mjs docs/kompass WU-NNNN` (on th
 - Run `node <kompass-skills>/scripts/preflight-check.mjs` in the worktree (runs `size-check`, `typecheck`, `lint`, `deadcode`, and `route-security-guard` in one shot) **before** invoking `kompass-reviewer`.
 - Run any CI security scanner (e.g. Semgrep) over changed files if configured.
 - For UI changes, run only the covering browser spec (`-g "<test name>"` while iterating, full spec once at the end) and compare against the approved mockup.
+- **Visual / Playwright screenshot workflows (CI):** keep visual snapshot workflows (such as `Pictures`) opt-in only (`workflow_dispatch` or an explicit PR label such as `pictures`) — never auto-triggered on every `pull_request`. Automatic screenshot runs starve self-hosted CI runners and block required checks from draining. Only run visual snapshot workflows when explicitly requested or when a screen-level visual change genuinely requires Linux baseline updates.
 
 ## 4. Review
 

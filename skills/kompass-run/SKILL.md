@@ -13,6 +13,7 @@ Check once:
 - `plan.md` is approved, `main` is green, and the previous sequence is `walked-through` (if `handed-over`, only walkthrough fix units added to it run).
 - Any `## Before this sequence starts` checkboxes in the sequence file are ticked (`- [x]`) on `main`.
 - Repo branch protection is intact (required check, up-to-date branches, auto-merge enabled, no admin bypass).
+- Visual / Playwright screenshot workflows (such as `Pictures`) are opt-in only (`workflow_dispatch` or an explicit PR label such as `pictures`) — never auto-triggered on every `pull_request`, so they do not starve self-hosted CI runners or block required checks from draining. Run them only when explicitly requested or when a screen-level visual change genuinely requires Linux baseline updates.
 
 Start the runner container on the server named in `plan.md`:
 ```
