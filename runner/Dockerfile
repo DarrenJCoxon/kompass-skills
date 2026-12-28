@@ -27,7 +27,11 @@ RUN npm install -g @anthropic-ai/claude-code \
 
 RUN useradd --create-home --shell /bin/bash kompass
 USER kompass
-ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 HOME=/home/kompass PATH=/home/kompass/.local/bin:$PATH
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0 HOME=/home/kompass PATH=/home/kompass/.cargo/bin:/home/kompass/.local/bin:$PATH
+
+# Rust toolchain (stable + clippy + rustfmt) for Rust repositories (e.g. slipstream).
+RUN curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable --component clippy,rustfmt \
+ && rustc --version && cargo --version
 
 # Antigravity CLI (agy) for Google AI Ultra subscription runs (KOMPASS_ENGINE=agy).
 RUN curl -fsSL https://antigravity.google/cli/install.sh | bash
